@@ -1,0 +1,65 @@
+
+icmbio_visitacao <- readxl::read_excel(paste0(getwd(), "/visitacao.xlsx"),
+                                       skip = 1)
+
+icmbio_visitacao |> dplyr::glimpse()
+
+icmbio_visitacao <-  icmbio_visitacao |> tidyr::pivot_longer(
+  cols = matches("^\\d{4}$"),
+  names_to = "ano",
+  values_to = "visitantes"
+)
+
+icmbio_visitacao <- icmbio_visitacao |>
+  dplyr::mutate(
+    ano = as.integer(ano),                # garante que ano seja numérico
+    data = lubridate::ymd(paste0(ano, "-01-01"))     # cria coluna data no 1º de janeiro
+  )
+
+
+icmbio_atributos <- 
+  readxl::read_excel(paste0(getwd(), "/dadosgeoestatisticos_ucs_27fev2025.xlsx"),
+                                       skip = 2)
+icmbio_atributos |> dplyr::glimpse()
+
+colunas_remover <- c(
+  "...1",
+  "Nome da Unidade de Conservação",
+  "Gerência Regional",
+  "Atos legais (Criação ou redefinição)",
+  "Bioma para fins de Compensação de Reserva Legal"
+)
+
+icmbio_atributos <- icmbio_atributos |>
+  dplyr::select(-dplyr::any_of(colunas_remover)) |>
+  dplyr::rename(
+    `bioma 50 ou mais` = `Bioma* (IBGE 1:250mil). Para as UCs que ocorrem em mais de um bioma, é considerado apenas o bioma que abrange 50% ou mais de seu território`
+  )
+
+icmbio_atributos |> dplyr::glimpse()
+
+
+icmbio_visitacao <- icmbio_visitacao |>
+  dplyr::left_join(icmbio_atributos, by = c("CNUC" = "Código CNUC (MMA)"))
+
+
+icmbio_visitacao |> dplyr::glimpse()
+
+# writing PostgreSQL
+
+source("X:/POWER BI/NOVOCAGED/conexao.R")
+
+RPostgres::dbListTables(conexao)
+
+schema_name <- "icmbio"
+
+table_name <- "icmbio_visitacao"
+
+DBI::dbSendQuery(conexao, paste0("CREATE SCHEMA IF NOT EXISTS ", schema_name))
+
+RPostgres::dbWriteTable(conexao,
+                        name = DBI::Id(schema = schema_name,table = table_name),
+                        value = icmbio_visitacao,
+                        row.names = FALSE, overwrite = TRUE)
+
+RPostgres::dbDisconnect(conexao)
