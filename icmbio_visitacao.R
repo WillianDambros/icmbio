@@ -154,6 +154,74 @@ icmbio_visitacao <- icmbio_visitacao |>
 
 icmbio_visitacao |> dplyr::glimpse()
 
+################################################## ICMBIO_SANGE_RESULTADOS #####
+
+reticulate::use_python(system("where python", intern = TRUE))
+
+reticulate::py_run_string("
+import time
+import pandas as pd
+from seleniumwire import webdriver
+from selenium.webdriver.common.by import By
+import os
+from pathlib import Path
+import glob
+
+# Caminho de download
+download_dir = Path(os.getcwd())
+
+options = webdriver.ChromeOptions()
+prefs = {
+    'download.default_directory': str(download_dir),
+    'download.prompt_for_download': False,
+    'directory_upgrade': True,
+    'safebrowsing.enabled': True
+}
+options.add_experimental_option('prefs', prefs)
+
+driver = webdriver.Chrome(options=options)
+
+url = 'https://dados.gov.br/dados/conjuntos-dados/sistema-de-analise-e-monitoramento-da-efetividade-de-gestao-samge'
+driver.get(url)
+time.sleep(5)
+
+# Recursos
+botao_recursos = driver.find_element(By.XPATH, '/html/body/div/section/div/div[3]/div[2]/div[3]/div[2]/header/button')
+botao_recursos.click()
+time.sleep(5)
+
+# Acessar recurso (faz download)
+botao_csv = driver.find_element(By.XPATH, '/html/body/div/section/div/div[3]/div[2]/div[3]/div[2]/div/div[1]/div[2]/div[2]/div/button[1]')
+botao_csv.click()
+time.sleep(10)  # aguarda o download terminar
+
+driver.quit()
+
+# 🔹 Renomear automaticamente o arquivo mais recente baixado
+
+arquivos = list(download_dir.glob('*.csv'))
+if arquivos:
+    arquivo_mais_recente = max(arquivos, key=os.path.getctime)
+    novo_nome = download_dir / 'icmbio_sange_resultados.csv'  # nome do arquivo
+    os.replace(arquivo_mais_recente, novo_nome)
+    print(f'Arquivo renomeado para: {novo_nome}')
+    
+")
+
+icmbio_sange_resultados <- 
+  readr::read_csv2(paste0(getwd(), "/icmbio_sange_resultados.csv"),
+                   col_select = c("CNUC", 
+                                  "Nome da UC",
+                                  "Municípios Abrangidos",
+                                  "Latitude",
+                                  "Longitude"))
+
+
+icmbio_sange_resultados |> dplyr::glimpse()
+
+icmbio_visitacao <- icmbio_visitacao |>
+  dplyr::left_join(icmbio_sange_resultados, by = c("CNUC" = "CNUC"), multiple = "any")
+
 # writing PostgreSQL
 
 source("X:/POWER BI/NOVOCAGED/conexao.R")
